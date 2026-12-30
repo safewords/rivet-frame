@@ -645,3 +645,29 @@ fn a_vp9_keyframe_states_its_colour_space_and_range() {
     // An inter frame carries no color_config.
     assert_eq!(parse_vp9_colour(&[0x86, 0x49, 0x83, 0x42, 0x60]), None);
 }
+
+#[test]
+fn a_prores_frame_states_its_chroma_format() {
+    // frame_size, 'icpf', frame_header_size 20, version 0, 'rivt', 320x180,
+    // then chroma_format and interlace_mode, as rivet-prores writes them.
+    let frame = |chroma: u8| {
+        let mut f = vec![0, 0, 0, 28];
+        f.extend_from_slice(b"icpf");
+        f.extend_from_slice(&[0, 20, 0, 0]);
+        f.extend_from_slice(b"rivt");
+        f.extend_from_slice(&[0x01, 0x40, 0x00, 0xB4, chroma << 6]);
+        f.resize(28, 0);
+        f
+    };
+    for codec in ["prores", "apch", "ap4h"] {
+        assert_eq!(detect(codec, &[frame(2)]), PixelFormat::Yuv422p10le);
+        assert_eq!(detect(codec, &[frame(3)]), PixelFormat::Yuv444p12le);
+        // Reserved values, a sample cut short and one that is no frame.
+        assert_eq!(detect(codec, &[frame(1)]), PixelFormat::Yuv420p);
+        assert_eq!(
+            detect(codec, &[frame(2)[..20].to_vec()]),
+            PixelFormat::Yuv420p
+        );
+        assert_eq!(detect(codec, &[vec![0; 28]]), PixelFormat::Yuv420p);
+    }
+}

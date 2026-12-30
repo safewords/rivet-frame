@@ -43,6 +43,9 @@ pub fn detect(codec: &str, samples: &[Vec<u8>]) -> PixelFormat {
         "h265" | "hevc" | "hvc1" | "hev1" => hevc::detect_hevc(&samples[0]),
         "vp9" | "vp09" => detect_vp9(&samples[0]),
         "av1" | "av01" => av1::detect_av1(&samples[0]),
+        "prores" | "apco" | "apcs" | "apcn" | "apch" | "ap4h" | "ap4x" => {
+            detect_prores(&samples[0])
+        }
         _ => None,
     };
 
@@ -76,6 +79,24 @@ pub fn detect_dims(codec: &str, samples: &[Vec<u8>]) -> Option<(u32, u32)> {
             let info = parse_mpeg2_sequence_header(sample)?;
             Some((info.width, info.height))
         }
+        _ => None,
+    }
+}
+
+/// The format of a `ProRes` frame: 4:2:2 at 10 bits or 4:4:4 at 12, the depths
+/// its profiles are defined at and rivet decodes them to.
+///
+/// SMPTE RDD 36 5.1: `frame_size` (32 bits), `frame_identifier` (`icpf`), then
+/// `frame_header()`, whose thirteenth byte opens with `chroma_format`, two
+/// bits: 2 is 4:2:2 and 3 is 4:4:4. An alpha plane changes nothing here: the
+/// pipeline drops it.
+fn detect_prores(sample: &[u8]) -> Option<PixelFormat> {
+    if sample.get(4..8)? != b"icpf" {
+        return None;
+    }
+    match sample.get(20)? >> 6 {
+        2 => Some(PixelFormat::Yuv422p10le),
+        3 => Some(PixelFormat::Yuv444p12le),
         _ => None,
     }
 }
